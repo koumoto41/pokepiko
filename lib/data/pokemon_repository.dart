@@ -21,11 +21,14 @@ class PokemonRepository {
   final _pendingDex = <int, Future<DexEntry>>{};
 
   /// ポケモン1匹分のデータ（保存済み → なければ API）
-  Future<Pokemon> getPokemon(int id) {
+  /// refresh: true なら保存済みでも API から取り直して上書きする（失敗したら古いデータが残る）
+  Future<Pokemon> getPokemon(int id, {bool refresh = false}) {
     return _pendingPokemon[id] ??= () async {
       try {
-        final cached = await _cache.readPokemon(id);
-        if (cached != null) return cached;
+        if (!refresh) {
+          final cached = await _cache.readPokemon(id);
+          if (cached != null) return cached;
+        }
 
         final pokemon = await _api.fetchPokemon(id);
         await _cache.writePokemon(pokemon);
@@ -37,11 +40,14 @@ class PokemonRepository {
   }
 
   /// 図鑑のくわしいページ用のデータ（保存済み → なければ API）
-  Future<DexEntry> getDexEntry(int id) {
+  /// refresh: true なら保存済みでも API から取り直して上書きする
+  Future<DexEntry> getDexEntry(int id, {bool refresh = false}) {
     return _pendingDex[id] ??= () async {
       try {
-        final cached = await _cache.readDexEntry(id);
-        if (cached != null) return cached;
+        if (!refresh) {
+          final cached = await _cache.readDexEntry(id);
+          if (cached != null) return cached;
+        }
 
         final entry = await _api.fetchDexEntry(id);
         await _cache.writeDexEntry(entry);
@@ -62,8 +68,9 @@ class PokemonRepository {
   }
 
   /// 図鑑で見るためのデータ（くわしいページ・鳴き声・メガシンカの絵）を、まとめて保存しておく
-  Future<void> downloadDex(int id) async {
-    await getDexEntry(id);
+  /// refresh: true なら図鑑データを取り直す（鳴き声・絵のファイルは、無いものだけ取る）
+  Future<void> downloadDex(int id, {bool refresh = false}) async {
+    await getDexEntry(id, refresh: refresh);
     await getCry(id);
     for (final mega in Mega.of(id)) {
       await getImage(PokeApiClient.artworkUrl(mega.id));
@@ -103,11 +110,14 @@ class PokemonRepository {
   /// まとめてダウンロードする（設定画面の「ダウンロード」ボタン用）
   /// - 同時に4匹ずつにして、PokéAPI に負担をかけすぎないようにする
   /// - isCancelled が true を返したら、そこでやめる
+  /// - refresh: true なら、保存済みのデータ（名前・タイプ・図鑑データ）も取り直す（さいダウンロード）。
+  ///   画像は変わらないので、無いものだけ取る
   /// - 戻り値は、失敗した数
   Future<int> downloadAll(
     List<int> ids, {
     required void Function(int done, int total) onProgress,
     required bool Function() isCancelled,
+    bool refresh = false,
   }) async {
     var next = 0; // 次に取る番号の位置
     var done = 0;
@@ -118,8 +128,9 @@ class PokemonRepository {
       while (next < ids.length && !isCancelled()) {
         final id = ids[next++];
         try {
-          await downloadImages(await getPokemon(id));
-          await downloadDex(id); // 図鑑もオフラインで見られるように
+          await downloadImages(await getPokemon(id, refresh: refresh));
+          // 図鑑もオフラインで見られるように
+          await downloadDex(id, refresh: refresh);
         } catch (_) {
           failed++;
         }

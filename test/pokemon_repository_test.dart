@@ -16,11 +16,13 @@ void main() {
   late Directory tempDir;
   late int requestCount; // サーバーに何回問い合わせたか
   late bool online;
+  late List<String> requestedPaths; // 問い合わせた URL のパス
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('pokepiko_test');
     requestCount = 0;
     online = true;
+    requestedPaths = [];
   });
   tearDown(() => tempDir.delete(recursive: true));
 
@@ -28,6 +30,7 @@ void main() {
     if (!online) throw const SocketException('offline');
     requestCount++;
     final path = req.url.path;
+    requestedPaths.add(path);
     // 画像と鳴き声は、中身を [1, 2, 3] にしておく
     if (path.endsWith('.png') || path.endsWith('.ogg')) {
       return http.Response.bytes([1, 2, 3], 200);
@@ -163,5 +166,64 @@ void main() {
     );
     online = false;
     expect((await newRepository().getDexEntry(25)).heightDm, 4);
+  });
+
+  test('さいダウンロードすると、保存済みのデータを取り直す（画像は取り直さない）', () async {
+    await newRepository().downloadAll(
+      [25],
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+    );
+
+    // 説明文がまだ無かったころに保存した図鑑データにする
+    final file = File('${tempDir.path}/cache/dex/25.json');
+    final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>
+      ..['flavorKana'] = null;
+    await file.writeAsString(jsonEncode(json));
+
+    // ふつうのダウンロードでは、保存済みなので取り直さない
+    requestedPaths.clear();
+    await newRepository().downloadAll(
+      [25],
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+    );
+    expect(requestedPaths, isEmpty);
+    expect((await newRepository().cachedDexEntry(25))!.flavorKana, isNull);
+
+    // さいダウンロードでは取り直す
+    final failed = await newRepository().downloadAll(
+      [25],
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+      refresh: true,
+    );
+    expect(failed, 0);
+    expect(requestedPaths, isNotEmpty);
+    // 画像と鳴き声は保存済みなので取らない
+    expect(
+      requestedPaths.where((p) => p.endsWith('.png') || p.endsWith('.ogg')),
+      isEmpty,
+    );
+    expect((await newRepository().cachedDexEntry(25))!.flavorKana, isNotNull);
+  });
+
+  test('さいダウンロードに失敗しても、保存済みのデータは残る', () async {
+    await newRepository().downloadAll(
+      [25],
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+    );
+    online = false;
+    final failed = await newRepository().downloadAll(
+      [25],
+      onProgress: (_, _) {},
+      isCancelled: () => false,
+      refresh: true,
+    );
+    expect(failed, 1);
+    final repo = newRepository();
+    expect((await repo.getPokemon(25)).name, 'ピカチュウ');
+    expect((await repo.getDexEntry(25)).genusKana, 'ねずみポケモン');
   });
 }
