@@ -317,7 +317,7 @@ class _ImageChoiceGrid extends StatelessWidget {
 }
 
 /// あいしょう：2匹を左右に並べ、まんなかに「VS」を置く
-/// シルエットのときは、タイプも答えたあとに出す（影だけで考える）
+/// タイプは絵の左上にいつも出す（シルエットでも、タイプを手がかりに考えられる）
 class _MatchupChoices extends StatelessWidget {
   final Question question;
   final QuizState state;
@@ -333,14 +333,12 @@ class _MatchupChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showTypes =
-        mode != QuizMode.silhouette || state.status == QuizStatus.answered;
     Widget cell(int i) => Expanded(
       child: ImageChoice(
         pokemon: question.pokemonChoices[i],
         mode: mode,
         look: _choiceLook(state, i),
-        showTypes: showTypes,
+        showTypes: true,
         onPressed: onChoose == null ? null : () => onChoose!(i),
       ),
     );
