@@ -42,6 +42,16 @@ void main() {
     await wait(tester, 800);
     await binding.takeScreenshot('03_settings_bottom');
 
+    // さいダウンロードの確認ダイアログ（全部保存済みのときだけボタンが出る）
+    final refresh = find.text('さいダウンロード');
+    if (refresh.evaluate().isNotEmpty) {
+      await tester.tap(refresh);
+      await wait(tester, 800);
+      await binding.takeScreenshot('03b_settings_refresh_confirm');
+      await tester.tap(find.text('やめる'));
+      await wait(tester, 800);
+    }
+
     await tester.tap(find.text('スタート！'));
     await waitFor(tester, find.byType(ChoiceButton));
     await wait(tester, 2000); // 画像の読み込みを待つ

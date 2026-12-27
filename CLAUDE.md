@@ -88,6 +88,7 @@ SCREENSHOT_DIR=<保存先> flutter drive --driver=test_driver/integration_test.d
 - `PokeApiClient`：名前は `/pokemon-species/{id}` の `ja-hrkt`。API は言語コードの大文字小文字を変えたことがあるので、小文字にそろえて比べる。画像 URL とタイプは `/pokemon/{id}`。タイプは `PokeType`（18種類、`stellar` などは除外）に変換する。
 - `CacheStore`：Application Support の `cache/pokemon/{id}.json` と `cache/images/` に保存する（OS に消されない場所）。書き込みは一時ファイルから rename。
 - `PokemonRepository`：保存済みならそれを使い、無ければ API から取って保存する。同じものを同時に頼まれたら、1回のダウンロードを使い回す。
+- 設定画面のいちばん下（保護者向け）に、全国図鑑ぜんぶの「ダウンロード」（保存済みはとばす）がある。全部保存済みになると「さいダウンロード」に切りかわる。さいダウンロードは全部の名前・タイプ・図鑑データを API から取り直して上書きする（`refresh: true`）。画像は変わらないので、無いものだけ取る。取り直しに失敗したら古いデータが残る。API 側のデータが増えた・直ったとき（第9世代の説明文が後から入った など）に使う。
 - 保存する JSON の形を変えるときは、古いデータを読めるようにする。今は `Pokemon.fromJson` が `types` の無い古いデータで `FormatException` を投げ、`readPokemon` が null を返して取り直す（画像は取り直さない）。
 - 画像は必ず `CachedImage`（`lib/screens/widgets/cached_image.dart`）で表示する。`Image.network` を使うとオフラインで表示できない。
 
@@ -101,7 +102,7 @@ SCREENSHOT_DIR=<保存先> flutter drive --driver=test_driver/integration_test.d
 
 - 図鑑に入る（「みつけた」になる）のは、画像の見せかたがシルエットのクイズで正解したときだけ（`QuizController._collects`）。記録は `CollectionStore`（キー `collection.silhouette`）。以前のキー `collection.found` は読むときに消す。
 - 図鑑データ（分類・説明文・高さ・重さ・鳴き声 URL・進化）は `DexEntry`。`cache/dex/{id}.json` にクイズ用とは別に保存する。正解したときと、設定画面の一括ダウンロードのときに `downloadDex` で保存しておき、オフラインでも見られるようにする。
-- 第9世代は PokéAPI に日本語の説明文がない（null のときは「せつめいは まだ ないよ」）。説明文は「ひらがな（ja-hrkt）／かんじ（ja）」を切りかえられ、`QuizSettings.dexKanji` に保存する。
+- 第9世代の日本語の説明文は、PokéAPI に後から入った（2026年12月に確認）。それより前に保存したデータは説明文が null のままなので、さいダウンロードで取り直す。null のときは「せつめいは まだ ないよ」。説明文は「ひらがな（ja-hrkt）／かんじ（ja）」を切りかえられ、`QuizSettings.dexKanji` に保存する。
 - 進化は段階ごとの図鑑番号（`[[172], [25], [26]]`。枝分かれは同じ段に並べる）。`PokeApiClient` は進化のつながりを URL ごとに使い回す。
 - ある世代のポケモンが全員みつかったら（図鑑がうまったら）、全画面の `DexCompleteScreen`（`lib/screens/dex_complete_screen.dart`）でお祝いする。いちばん豪華なファンファーレ（`se/dex_complete.wav`）と花火・回る金色の光。全世代がうまったら「ぜんこく ずかん かんせい」。出すのは、図鑑に増えたゲームの結果画面（伝説・幻のお祝いを閉じたあと）と、図鑑を開いたとき（進化の仲間のお祝いのあと）。お知らせ済みは `collection.announcedGenerations` に記録し、同じ世代は1回だけ（`takeNewlyCompletedGenerations`）。光と花火が動き続けるので、テストでは `pumpAndSettle` を使わない。
 - 進化の仲間（2匹以上）が全員みつかったら、図鑑を開いたときにお祝いする（`completedFamiliesProvider` → `takeNewlyCompletedFamilies`）。判定は保存済みの図鑑データだけを使う（`cachedDexEntry`。オフラインで遅くならないように）。お知らせ済みは `collection.announcedFamilies` に記録し、同じ仲間は1回だけ。

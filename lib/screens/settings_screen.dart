@@ -174,7 +174,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     // ダウンロードは保護者向けなので、いちばん下に置く
                     const SizedBox(height: 24),
-                    _DownloadSection(ids: settings.candidateIds),
+                    const _DownloadSection(),
                   ],
                 ),
               ),
@@ -322,12 +322,10 @@ class _SelectTile extends StatelessWidget {
   }
 }
 
-/// 保存済みの数と、まとめてダウンロードするボタン（保護者向け）
-/// 上の段：えらんでいる世代、下の段：全国図鑑すべて
+/// まとめてダウンロードするボタン（保護者向け）
+/// まだ全部は保存していなければ「ダウンロード」、全部保存済みなら「さいダウンロード」を出す
 class _DownloadSection extends ConsumerWidget {
-  final List<int> ids; // 選んでいる世代の図鑑番号
-
-  const _DownloadSection({required this.ids});
+  const _DownloadSection();
 
   // 全国図鑑すべてを保存したときの、だいたいの容量（公式イラスト1枚 約140KB × 1025匹）
   static const _allSizeLabel = '約150MB';
@@ -337,56 +335,91 @@ class _DownloadSection extends ConsumerWidget {
     // 読み込み中は 0 として表示
     final cached = ref.watch(cachedIdsProvider).value ?? const <int>{};
     final allIds = Generation.allIds;
-    // 全世代をえらんでいるときは、下の段だけ出す（同じ内容が2つ並ばないように）
-    final showSelected = ids.length != allIds.length;
+    final savedCount = allIds.where(cached.contains).length;
+    final allSaved = savedCount == allIds.length;
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            if (showSelected) ...[
-              _DownloadRow(
-                label: 'えらんだ せだい',
-                ids: ids,
-                cached: cached,
-                onDownload: () => _startDownload(context, ids),
+        child: allSaved
+            ? _DownloadRow(
+                icon: Icons.offline_pin,
+                iconColor: Colors.green,
+                title: 'ぜんこく ずかん',
+                subtitle: 'ぜんぶ ほぞんずみ',
+                buttonLabel: 'さいダウンロード',
+                onPressed: () => _confirmRefresh(context, allIds),
+              )
+            : _DownloadRow(
+                icon: Icons.cloud_download,
+                iconColor: Colors.grey,
+                title: 'ぜんこく ずかん',
+                subtitle: 'ほぞんずみ $savedCount / ${allIds.length} ひき',
+                buttonLabel: 'ダウンロード',
+                onPressed: () => _confirmDownloadAll(context, allIds),
               ),
-              const Divider(),
-            ],
-            _DownloadRow(
-              label: 'ぜんこく ずかん',
-              ids: allIds,
-              cached: cached,
-              onDownload: () => _confirmDownloadAll(context, allIds),
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  void _startDownload(BuildContext context, List<int> ids) {
+  void _startDownload(
+    BuildContext context,
+    List<int> ids, {
+    bool refresh = false,
+  }) {
     showDialog<void>(
       context: context,
       barrierDismissible: false, // 外側を押しても閉じない
-      builder: (_) => _DownloadDialog(ids: ids),
+      builder: (_) => _DownloadDialog(ids: ids, refresh: refresh),
     );
   }
 
   /// 全部は容量も時間もかかるので、確認してから始める
   Future<void> _confirmDownloadAll(BuildContext context, List<int> ids) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('ぜんぶ ダウンロードしますか？'),
-        content: Text(
+    final ok = await _confirm(
+      context,
+      title: 'ぜんぶ ダウンロードしますか？',
+      message:
           '全国図鑑 ${ids.length}匹ぶんの名前と画像を保存します。\n'
           '・容量：$_allSizeLabel くらい\n'
           '・時間：数分〜10分ほど\n'
           'Wi-Fi につないだ状態でおすすめします。\n'
           '保存済みのポケモンはとばすので、途中でやめても続きからできます。',
-        ),
+      okLabel: 'ダウンロード',
+    );
+    // await のあいだに画面が閉じられていたら何もしない
+    if (ok && context.mounted) _startDownload(context, ids);
+  }
+
+  /// 保存済みのデータを PokéAPI から取り直す（API のデータが増えた・直ったとき用）
+  Future<void> _confirmRefresh(BuildContext context, List<int> ids) async {
+    final ok = await _confirm(
+      context,
+      title: 'さいダウンロードしますか？',
+      message:
+          '全国図鑑 ${ids.length}匹ぶんの名前・タイプ・図鑑データ'
+          '（せつめい・ぶんるい・しんか など）を、PokéAPI から取り直します。\n'
+          '・画像は取り直しません（足りない画像だけ保存します）\n'
+          '・時間：数分〜10分ほど\n'
+          '図鑑の記録やハイスコアは消えません。\n'
+          '途中でやめても、取り直せた分はそのまま使えます。',
+      okLabel: 'さいダウンロード',
+    );
+    if (ok && context.mounted) _startDownload(context, ids, refresh: true);
+  }
+
+  /// 「やめる／○○」の確認ダイアログ。OK なら true
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String okLabel,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -394,69 +427,60 @@ class _DownloadSection extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('ダウンロード'),
+            child: Text(okLabel),
           ),
         ],
       ),
     );
-    // await のあいだに画面が閉じられていたら何もしない
-    if (ok == true && context.mounted) _startDownload(context, ids);
+    return ok == true; // 外側を押して閉じたときは null
   }
 }
 
-/// 「○○：ほぞんずみ X / Y ひき [ダウンロード]」の1行
+/// 「アイコン　見出し／説明　[ボタン]」の1行
 class _DownloadRow extends StatelessWidget {
-  final String label;
-  final List<int> ids;
-  final Set<int> cached;
-  final VoidCallback onDownload;
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final String buttonLabel;
+  final VoidCallback onPressed;
 
   const _DownloadRow({
-    required this.label,
-    required this.ids,
-    required this.cached,
-    required this.onDownload,
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.buttonLabel,
+    required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    final savedCount = ids.where(cached.contains).length;
-    final allSaved = savedCount == ids.length;
-
     return Row(
       children: [
-        Icon(
-          allSaved ? Icons.offline_pin : Icons.cloud_download,
-          color: allSaved ? Colors.green : Colors.grey,
-        ),
+        Icon(icon, color: iconColor),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-              Text(
-                allSaved
-                    ? 'ぜんぶ ほぞんずみ（オフラインで あそべる）'
-                    : 'ほぞんずみ $savedCount / ${ids.length} ひき',
-                style: const TextStyle(fontSize: 13),
-              ),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(subtitle, style: const TextStyle(fontSize: 13)),
             ],
           ),
         ),
-        if (!allSaved)
-          // 保護者向けのボタンなので、テーマの大きい文字ではなく小さめにする
-          FilledButton.tonal(
-            style: FilledButton.styleFrom(
-              textStyle: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+        // 保護者向けのボタンなので、テーマの大きい文字ではなく小さめにする
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
             ),
-            onPressed: onDownload,
-            child: const Text('ダウンロード'),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
           ),
+          onPressed: onPressed,
+          child: Text(buttonLabel),
+        ),
       ],
     );
   }
@@ -465,7 +489,8 @@ class _DownloadRow extends StatelessWidget {
 /// ダウンロードの進み具合を出すダイアログ
 class _DownloadDialog extends ConsumerStatefulWidget {
   final List<int> ids;
-  const _DownloadDialog({required this.ids});
+  final bool refresh; // true：保存済みのデータも取り直す（さいダウンロード）
+  const _DownloadDialog({required this.ids, this.refresh = false});
 
   @override
   ConsumerState<_DownloadDialog> createState() => _DownloadDialogState();
@@ -495,6 +520,7 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
             if (mounted) setState(() => _done = done);
           },
           isCancelled: () => _cancelled,
+          refresh: widget.refresh,
         );
     // 保存済みの数を読み直して、設定画面の表示を更新する
     container.invalidate(cachedIdsProvider);

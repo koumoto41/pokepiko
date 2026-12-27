@@ -31,7 +31,7 @@ class FakePokemonRepository implements PokemonRepository {
   );
 
   @override
-  Future<Pokemon> getPokemon(int id) async {
+  Future<Pokemon> getPokemon(int id, {bool refresh = false}) async {
     if (saved.contains(id)) return _make(id);
     if (!online) throw const SocketException('offline');
     saved.add(id);
@@ -80,7 +80,7 @@ class FakePokemonRepository implements PokemonRepository {
   );
 
   @override
-  Future<DexEntry> getDexEntry(int id) async {
+  Future<DexEntry> getDexEntry(int id, {bool refresh = false}) async {
     if (!savedDex.contains(id) && !online) {
       throw const SocketException('offline');
     }
@@ -97,21 +97,24 @@ class FakePokemonRepository implements PokemonRepository {
   Future<File?> getCry(int id) => Completer<File?>().future;
 
   @override
-  Future<void> downloadDex(int id) async {
-    await getDexEntry(id);
+  Future<void> downloadDex(int id, {bool refresh = false}) async {
+    await getDexEntry(id, refresh: refresh);
   }
 
   /// downloadAll を途中で止めておきたいときに使う（complete するまで終わらない）
   Completer<void>? downloadGate;
   List<int>? downloadedIds; // 最後に downloadAll で頼まれた番号
+  bool? downloadedRefresh; // 最後に downloadAll で頼まれた refresh
 
   @override
   Future<int> downloadAll(
     List<int> ids, {
     required void Function(int done, int total) onProgress,
     required bool Function() isCancelled,
+    bool refresh = false,
   }) async {
     downloadedIds = ids;
+    downloadedRefresh = refresh;
     await downloadGate?.future;
     saved.addAll(ids);
     onProgress(ids.length, ids.length);
