@@ -36,13 +36,25 @@ class TypeBadge extends StatelessWidget {
 class TypeBadges extends StatelessWidget {
   final List<PokeType> types;
   final double fontSize;
+  final Axis direction; // 横に並べるか、たてに並べるか
 
-  const TypeBadges({super.key, required this.types, this.fontSize = 14});
+  const TypeBadges({
+    super.key,
+    required this.types,
+    this.fontSize = 14,
+    this.direction = Axis.horizontal,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final vertical = direction == Axis.vertical;
     return Wrap(
-      alignment: WrapAlignment.center,
+      direction: direction,
+      // たてに並べるときは左にそろえる
+      alignment: vertical ? WrapAlignment.start : WrapAlignment.center,
+      crossAxisAlignment: vertical
+          ? WrapCrossAlignment.start
+          : WrapCrossAlignment.center,
       spacing: 4,
       runSpacing: 4,
       children: [for (final t in types) TypeBadge(type: t, fontSize: fontSize)],

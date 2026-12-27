@@ -200,9 +200,8 @@ void main() {
         expect(find.text('あいしょうで かつのは どっち？'), findsOneWidget);
         expect(find.byType(ImageChoice), findsNWidgets(2));
         expect(find.text('VS'), findsOneWidget);
-        // シルエットのときは、答える前はタイプも出さない（影だけで考える）
-        final silhouette = mode == QuizMode.silhouette;
-        expect(find.byType(TypeBadges), findsNWidgets(silhouette ? 0 : 2));
+        // シルエットのときも、答える前からタイプを出す（タイプを手がかりに考える）
+        expect(find.byType(TypeBadges), findsNWidgets(2));
 
         final container = ProviderScope.containerOf(
           tester.element(find.byType(QuizScreen)),
@@ -211,7 +210,7 @@ void main() {
         await tester.tap(find.byType(ImageChoice).at(q.correctIndex));
         await tester.pump();
         expect(container.read(quizControllerProvider).isCorrect, isTrue);
-        // 答えたあとは、タイプと勝つ理由を見せる
+        // 答えたあとは、タイプ（絵の左上）と勝つ理由を見せる
         expect(find.byType(TypeBadges), findsNWidgets(2));
         expect(
           find.text('せいかい！ ${q.reason!.$1.label}は ${q.reason!.$2.label}に つよい'),

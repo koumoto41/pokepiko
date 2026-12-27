@@ -13,7 +13,7 @@ class ImageChoice extends StatefulWidget {
   final Pokemon pokemon;
   final QuizMode mode;
   final ChoiceLook look;
-  final bool showTypes; // 絵の下にタイプを出すか（あいしょうクイズ）
+  final bool showTypes; // 絵の左上にタイプを出すか（あいしょうクイズ）
   final VoidCallback? onPressed; // null だと押せない
 
   const ImageChoice({
@@ -70,11 +70,28 @@ class _ImageChoiceState extends State<ImageChoice> {
             child: Column(
               children: [
                 Expanded(
-                  // シルエットモードでも、答えたらカラーで答え合わせ
-                  child: PokemonImage(
-                    pokemon: widget.pokemon,
-                    mode: widget.mode,
-                    revealed: answered,
+                  child: Stack(
+                    children: [
+                      // シルエットモードでも、答えたらカラーで答え合わせ
+                      Positioned.fill(
+                        child: PokemonImage(
+                          pokemon: widget.pokemon,
+                          mode: widget.mode,
+                          revealed: answered,
+                        ),
+                      ),
+                      // タイプは絵の左上に小さく、たてに並べる（絵をかくしすぎない）
+                      if (widget.showTypes)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: TypeBadges(
+                            types: widget.pokemon.types,
+                            fontSize: 12,
+                            direction: Axis.vertical,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 // 答えたあとに名前を出す（答える前は絵だけで選ぶ）
@@ -89,16 +106,6 @@ class _ImageChoiceState extends State<ImageChoice> {
                       ),
                     ),
                   ),
-                if (widget.showTypes) ...[
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: TypeBadges(
-                      types: widget.pokemon.types,
-                      fontSize: 16,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
